@@ -1,0 +1,79 @@
+name: Publish gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: Application ID
+        required: true
+        type: string
+      version:
+        description: Semantic version
+        required: true
+        type: string
+      tag:
+        description: GitHub release tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify manifest signature and pinned public key
+        env:
+          APP_ID: ${{ inputs.app_id }}
+        shell: bash
+        run: |
+          MANIFEST="apps/$APP_ID/latest.json"
+          SIG="$MANIFEST.sig"
+          test -f "$MANIFEST" || { echo "Missing $MANIFEST" >&2; exit 1; }
+          test -f "$SIG" || { echo "Missing $SIG" >&2; exit 1; }
+          openssl dgst -sha256 -verify keys/public.pem -signature "$SIG" "$MANIFEST"
+          FP=$(openssl rsa -pubin -in keys/public.pem -outform DER | openssl dgst -sha256 -binary | xxd -p -c 64)
+          echo "Pinned public key fingerprint: $FP"
+
+      - name: Cross-check manifest fields and release asset digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_ID: ${{ inputs.app_id }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, subprocess, sys, time
+          app_id, version, tag = os.environ["APP_ID"], os.environ["VERSION"], os.environ["TAG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          with open(f"apps/{app_id}/latest.json", encoding="utf-8") as f:
+              m = json.load(f)
+          assert m.get("appId") == app_id, "appId mismatch"
+          assert m.get("version") == version, f"version mismatch: {m.get('version')} != {version}"
+          assert m.get("published") is True, "manifest not marked published"
+          assert m.get("signatureAlgorithm") == "RSA-SHA256-PKCS1v15", "unexpected signature algorithm"
+          assert int(m.get("seq", 0)) > 0, "missing monotonic seq"
+          expected = (m.get("sha256") or "").lower()
+          assert re.fullmatch(r"[0-9a-f]{64}", expected), "invalid sha256"
+          asset = m.get("assetName") or ""
+          assert re.fullmatch(r"[A-Za-z0-9._-]+", asset), "invalid assetName"
+          expected_url = f"https://github.com/{repo}/releases/download/{tag}/{asset}"
+          assert m.get("downloadUrl") == expected_url, "downloadUrl mismatch"
+          der = subprocess.check_output(["openssl", "rsa", "-pubin", "-in", "keys/public.pem", "-outform", "DER"])
+          key_fp = hashlib.sha256(der).hexdigest()
+          assert m.get("publicKeyFingerprintSha256") == key_fp, "public key fingerprint mismatch"
+          for attempt in range(6):
+              rel = json.loads(subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/releases/tags/{tag}"], text=True))
+              assets = [a for a in rel.get("assets", []) if a.get("name") == asset]
+              if assets and (assets[0].get("digest") or {}).get("sha256", "").lower() == expected:
+                  print("Verified release asset:", asset)
+                  sys.exit(0)
+              time.sleep(5)
+          print("No matching release asset digest after retries", file=sys.stderr)
+          sys.exit(1)
+          PY

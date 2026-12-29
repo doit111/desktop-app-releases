@@ -1,0 +1,16 @@
+{
+  "appId": "demo-app-b",
+  "appName": "Demo App B",
+  "version": "0.0.0",
+  "minVersion": "0.0.0",
+  "mandatory": false,
+  "published": false,
+  "installerType": "nsis",
+  "assetName": "",
+  "downloadUrl": "",
+  "sha256": "",
+  "sizeBytes": 0,
+  "silentArgs": "/S",
+  "releaseNotes": "占位清单，等待首次发版",
+  "publishedAt": ""
+}

@@ -1,0 +1,6 @@
+local-keys/
+private.pem
+private-*.pem
+*.sig.tmp
+__pycache__/
+*.pyc
