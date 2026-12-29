@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "repository": "doit111/desktop-app-releases",
+  "publicKeyPem": "keys/public.pem",
+  "publicKeyXml": "keys/public.xml",
+  "signatureAlgorithm": "RSA-SHA256-PKCS1v15",
+  "manifestBaseUrl": "https://raw.githubusercontent.com/doit111/desktop-app-releases/main",
+  "apps": [
+    {
+      "appId": "demo-app-a",
+      "name": "Demo App A",
+      "manifest": "apps/demo-app-a/latest.json"
+    },
+    {
+      "appId": "demo-app-b",
+      "name": "Demo App B",
+      "manifest": "apps/demo-app-b/latest.json"
+    }
+  ]
+}
