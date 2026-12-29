@@ -31,11 +31,16 @@ def sha256_file(path):
 
 
 def gh_api_get(repo, path):
-    try:
-        out = run(["gh", "api", f"repos/{repo}/contents/{path}"])
-        return json.loads(out)
-    except subprocess.CalledProcessError:
-        return None
+    proc = subprocess.run(
+        ["gh", "api", f"repos/{repo}/contents/{path}"],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stdout or "") + (proc.stderr or "")
+        if "404" in detail or "Not Found" in detail:
+            return None
+        sys.exit("GitHub API error while reading %s: %s" % (path, detail.strip()))
+    return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
 def gh_api_put(repo, path, content_bytes, message, sha=None):
@@ -159,10 +164,12 @@ def main():
             print(json.dumps(manifest, ensure_ascii=False, indent=2))
             return
 
-        try:
-            rel = json.loads(run([
-                "gh", "api", f"repos/{a.repo}/releases/tags/{tag}"
-            ]))
+        rel_proc = subprocess.run(
+            ["gh", "api", f"repos/{a.repo}/releases/tags/{tag}"],
+            capture_output=True, text=True,
+        )
+        if rel_proc.returncode == 0:
+            rel = json.loads(rel_proc.stdout)
             assets = rel.get("assets", [])
             existing = [x for x in assets if x.get("name") == asset_name]
             if existing:
@@ -175,7 +182,10 @@ def main():
             else:
                 run(["gh", "release", "upload", tag, a.installer,
                      "--repo", a.repo])
-        except subprocess.CalledProcessError:
+        else:
+            detail = (rel_proc.stdout or "") + (rel_proc.stderr or "")
+            if "404" not in detail and "Not Found" not in detail:
+                sys.exit("GitHub API error while checking release %s: %s" % (tag, detail.strip()))
             run([
                 "gh", "release", "create", tag, a.installer,
                 "--repo", a.repo,

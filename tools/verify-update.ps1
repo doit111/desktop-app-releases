@@ -161,9 +161,20 @@ if ($MainAppPid -le 0) { throw "MainAppPid must be a positive process ID." }
 $waitPid = $MainAppPid
 $runnerPath = Join-Path $root "run-install.ps1"
 $resultPath = Join-Path $root "install-result.json"
+if (Test-Path $resultPath) { Remove-Item $resultPath -Force }
 $runner = @"
 `$ErrorActionPreference = 'Stop'
-while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }
+`$deadline = (Get-Date).AddMinutes(30)
+while ((Get-Date) -lt `$deadline) {
+    if (-not (Get-Process -Id $waitPid -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 200
+}
+if (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {
+    `$code = -3
+    `$payload = @{ version = $(PsQuote $manifest.version); seq = [long]$manifest.seq; exitCode = `$code; status = 'failed'; finishedAt = (Get-Date).ToString('o'); reason = 'main-app-still-running-after-30m' } | ConvertTo-Json -Compress
+    Set-Content -Path $(PsQuote $resultPath) -Value `$payload -Encoding UTF8
+    exit 1
+}
 `$code = -1
 try {
     `$p = Start-Process -FilePath $(PsQuote $installerPath) -ArgumentList $(PsQuote $manifest.silentArgs) -Wait -PassThru

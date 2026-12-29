@@ -83,6 +83,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 - **下一次启动应用时读取 `install-result.json`**：
   - `status == "success"`：把 `seq` 与 `version` 持久化到本地（供下次传入 `-InstalledSeq` / `-CurrentVersion`），然后删除结果文件；
   - `status == "failed"`：记录 `exitCode` 与日志，保留旧版可继续运行，提示用户重试或手动修复；不要把 `seq` 提前写入。
+  - `exitCode` 约定：`0` 成功；`-2` 安装进程启动异常；`-3` 主程序 30 分钟内未退出（可能 PID 被复用，安装未执行）。每次启动安装进程前会先删除旧的 `install-result.json`，避免读到过期结果。
 
 ### 步骤 4：非 PowerShell 技术栈的移植要点
 
@@ -123,7 +124,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 ### 4.2 安装包要求
 
 - 文件名仅含 `[A-Za-z0-9._-]`；
-- **必须做 Authenticode 代码签名**，且证书链受 Windows 信任（否则 `Get-AuthenticodeSignature` 的 `Status` 不会是 `Valid`），把证书 `Thumbprint` 交给客户端固定；
+- **必须做 Authenticode 代码签名**，且证书链受 Windows 信任（否则 `Get-AuthenticodeSignature` 的 `Status` 不会是 `Valid`）。在已签名的安装包上执行以下命令取得证书指纹，交给客户端固定：
+
+```powershell
+(Get-AuthenticodeSignature "C:\build\my-tool-1.2.0-Setup.exe").SignerCertificate.Thumbprint
+```
 - 支持 Inno Setup（默认 `/VERYSILENT /NORESTART /FORCECLOSEAPPLICATIONS /CLOSEAPPLICATIONS`）、NSIS（默认 `/S`）；`zip` 类型仅是预留，现有运行器会直接对 `.zip` 调用 `Start-Process`，**不会自动解压覆盖**，若需 zip 分发必须自定义安装器/解压逻辑；
 - Inno Setup 安装建议将应用安装到 `%LOCALAPPDATA%\<AppName>\`，避免 UAC 提权弹窗；并固定 `[Setup]` 中的 `AppId` GUID，使新版本被识别为升级而非独立安装。
 
