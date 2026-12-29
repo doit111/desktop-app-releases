@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ExpectedSignerThumbprint,
     [Parameter(Mandatory = $true)][string]$CurrentVersion,
     [long]$InstalledSeq = 0,
-    [int]$MainAppPid = 0,
+    [Parameter(Mandatory = $true)][int]$MainAppPid,
     [string]$WorkDir = ""
 )
 
@@ -157,7 +157,8 @@ try {
     throw
 }
 
-$waitPid = if ($MainAppPid -gt 0) { $MainAppPid } else { $PID }
+if ($MainAppPid -le 0) { throw "MainAppPid must be a positive process ID." }
+$waitPid = $MainAppPid
 $runnerPath = Join-Path $root "run-install.ps1"
 $resultPath = Join-Path $root "install-result.json"
 $runner = @"

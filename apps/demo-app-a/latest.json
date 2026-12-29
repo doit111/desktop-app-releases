@@ -10,7 +10,7 @@
   "downloadUrl": "",
   "sha256": "",
   "sizeBytes": 0,
-  "silentArgs": "/VERYSILENT /NORESTART /FORCECLOSEAPPLICATIONS /CLOSEAPPLICATIONATIONS",
+  "silentArgs": "/VERYSILENT /NORESTART /FORCECLOSEAPPLICATIONS /CLOSEAPPLICATIONS",
   "releaseNotes": "占位清单，等待首次发版",
   "publishedAt": ""
 }

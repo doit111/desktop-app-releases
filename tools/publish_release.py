@@ -101,7 +101,7 @@ def main():
         a.repo, tag, asset_name
     )
     silent = a.silent_args or (
-        "/VERYSILENT /NORESTART /FORCECLOSEAPPLICATIONS /CLOSEAPPLICATIONATIONS"
+        "/VERYSILENT /NORESTART /FORCECLOSEAPPLICATIONS /CLOSEAPPLICATIONS"
         if a.installer_type == "inno"
         else "/S" if a.installer_type == "nsis" else ""
     )
