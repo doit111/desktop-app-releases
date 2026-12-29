@@ -60,10 +60,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -ExpectedSignerThumbprint "<安装包代码签名证书 Thumbprint>" `
   -CurrentVersion "<当前应用版本，如 1.2.0>" `
   -InstalledSeq <本地持久化的上次成功安装 seq，首次为 0> `
-  -MainAppPid $PID
+  -MainAppPid <主程序自身的操作系统进程 ID>
 ```
 
 `-MainAppPid` 为**必填参数**：独立安装进程会等待该进程退出后再执行安装。若省略或传 0，脚本直接抛错，避免主程序未退出时安装因文件占用而失败。
+
+**重要调用细节**：必须传**主程序自身的 OS PID**，而不是启动 `powershell.exe` 那个子进程的 PID。不同技术栈获取方式：.NET `System.Diagnostics.Process.GetCurrentProcess().Id`；Python `os.getpid()`；Node/Electron `process.pid`；Go `os.Getpid()`；C++ `GetCurrentProcessId()`。若从 PowerShell 直接调用且主程序本身就是该 PowerShell 进程，才使用 `$PID`。传错 PID 会导致安装进程立刻启动（等待一个瞬间退出的 PowerShell 子进程）或永远等待。
 
 脚本输出 `Verified update vX.Y.Z (mandatory=...)` 表示：清单验签、指纹、版本号、防降级、URL 白名单、SHA-256、体积、Authenticode 指纹**全部通过**，安装包已下载至 `%TEMP%\wb-updater-<appId>\<assetName>`，并已启动隐藏的独立安装进程。
 
@@ -139,7 +141,7 @@ python tools\publish_release.py `
   --release-notes "修复若干问题"
 ```
 
-口令以 Windows DPAPI（CurrentUser）加密保存在 `%LOCALAPPDATA%\desktop-app-releases\passphrase.dpapi`，脚本 `tools/passphrase_store.py` 负责读取；**不要**输出、复制或提交口令。
+口令以 Windows DPAPI（CurrentUser）加密保存在 `%LOCALAPPDATA%\desktop-app-releases\passphrase.dpapi`，脚本 `tools/passphrase_store.py` 负责读取；**不要**输出、复制或提交口令。`passphrase_store.py load` 会把口令打印到 stdout，仅供 `$env:UPDATE_SIGNING_PASSPHRASE = & python ...` 这类赋值调用，切勿在终端直接裸跑导致口令回显或进入终端历史。
 
 发版工具执行顺序：计算 SHA-256 → 上传 Release 资产（同名资产哈希不一致则拒绝覆盖）→ 生成并签名清单 → 提交 `latest.json` 与 `latest.json.sig` → 更新 `catalog.json` → 触发 `.github/workflows/publish-gate.yml` 门禁复核。
 
@@ -156,6 +158,8 @@ python tools\publish_release.py `
 | Git 网络通道 | 当前环境代理对 `github.com` 的 Git 通道间歇 502；`api.github.com` 与 `raw.githubusercontent.com` 稳定。`publish_release.py` 的上传走 `gh release upload`，若遇 502 需重试或改用 API 上传资产。本地 git 与远端历史不同时，网络恢复后执行 `git fetch origin main` 与 `git reset --hard origin/main` 对齐 |
 | 仓库对象格式 | `doit111/desktop-app-releases` 为 **SHA-256 对象格式**；本地克隆需完整 `git clone` 或 `git init --object-format=sha256`，否则报 `mismatched algorithms` |
 | 公钥指纹计算 | 指纹是 DER SPKI 的 SHA-256（不是 PEM 文本的哈希）；`verify-update.ps1` 中 `Get-SpkiFingerprint` 已实现，实测与 Python 输出一致 |
+| 版本号格式 | 仅支持纯数字 3 段或 4 段（如 `1.2.0`、`1.2.0.1`）；`verify-update.ps1` 的 `Compare-Version` 按整数段比较，不支持 `1.2.0-beta.1` 等预发布标签，`publish_release.py` 已拒绝此类版本 |
+| `seq` 单调递增 | 发版工具会读取远端现有清单的 `seq`，确保新值严格大于旧值（即便本机时钟回拨），避免客户端误拒新版本 |
 | 下载超时 | `verify-update.ps1` 使用 `System.Net.WebClient`，未设置超时；网络挂起时可能长时间等待，移植到正式产品时建议改用带超时的 `HttpClient` |
 | 无障碍更新 | 客户端完全免登录，不需要 GitHub Token 或分享码；不要引入任何需要终端用户登录的取包逻辑 |
 | GitHub 账号加固 | 建议确认 `doit111` 已开启 2FA；main 分支保护已启用（禁强推、禁删除、线性历史、对管理员生效） |

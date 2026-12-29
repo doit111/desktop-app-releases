@@ -88,7 +88,7 @@ if ($actualKeyFp -ne $ExpectedPublicKeyFingerprintSha256.ToLowerInvariant()) {
 }
 
 $base = $ManifestBaseUrl.TrimEnd('/')
-if (-not $base.StartsWith("https://raw.githubusercontent.com/doit111/desktop-app-releases/")) {
+if ($base -cne "https://raw.githubusercontent.com/doit111/desktop-app-releases/main") {
     throw "Untrusted manifest base URL."
 }
 $manifestUrl = "$base/apps/$AppId/latest.json"

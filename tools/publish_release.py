@@ -84,8 +84,8 @@ def main():
         sys.exit("UPDATE_SIGNING_PASSPHRASE environment variable is required")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", a.app_id):
         sys.exit("app-id must match [a-z0-9][a-z0-9_-]*")
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?", a.version):
-        sys.exit("version must be semver-like, e.g. 1.2.0")
+    if not re.fullmatch(r"\d+(?:\.\d+){2,3}", a.version):
+        sys.exit("version must be numeric 3- or 4-part, e.g. 1.2.0 (prerelease tags are not supported by client Compare-Version)")
     if not os.path.isfile(a.installer):
         sys.exit("Installer not found: " + a.installer)
     if not os.path.isfile(a.signing_key):
@@ -105,6 +105,17 @@ def main():
         if a.installer_type == "inno"
         else "/S" if a.installer_type == "nsis" else ""
     )
+    seq = int(time.time() * 1_000_000)
+    mrel = "apps/%s/latest.json" % a.app_id
+    current = gh_api_get(a.repo, mrel)
+    if current:
+        try:
+            old = json.loads(base64.b64decode(current["content"]).decode("utf-8"))
+            old_seq = int(old.get("seq", 0))
+        except (ValueError, KeyError, TypeError):
+            old_seq = 0
+        if old_seq >= seq:
+            seq = old_seq + 1
     manifest = {
         "appId": a.app_id,
         "appName": a.app_name,
@@ -119,7 +130,7 @@ def main():
         "sizeBytes": size,
         "silentArgs": silent,
         "releaseNotes": a.release_notes,
-        "seq": int(time.time() * 1_000_000),
+        "seq": seq,
         "signatureAlgorithm": "RSA-SHA256-PKCS1v15",
         "publicKeyFingerprintSha256": public_key_fingerprint(a.signing_key, passphrase),
         "publishedAt": datetime.now(timezone.utc).isoformat(),
@@ -172,7 +183,6 @@ def main():
                 "--notes", a.release_notes or ("Release " + tag),
             ])
 
-        mrel = "apps/%s/latest.json" % a.app_id
         gh_api_put(
             a.repo, mrel, raw,
             "chore(%s): publish v%s" % (a.app_id, a.version),
